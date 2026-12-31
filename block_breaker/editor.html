@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>ステージエディター</title>
+<style>
+body{margin:12px;background:#14213d;color:#fff;font-family:system-ui,sans-serif}
+canvas{background:#0b132b;display:block;margin-top:8px}
+input[type=number]{width:60px}
+</style>
+<select id="tool">
+<option value="b1">通常ブロック</option><option value="b2">倍増ブロック</option><option value="b3">バー拡大ブロック</option><option value="b4">スピードブロック</option><option value="b0">消しゴム</option>
+<option value="attack0">攻撃バー1</option><option value="attack1">攻撃バー2</option><option value="attack2">攻撃バー3</option>
+<option value="defense0">防衛バー1</option><option value="defense1">防衛バー2</option>
+</select>
+幅<input id="w" type="number" min="20" max="400" step="10"> 高さ<input id="h" type="number" min="6" max="40" step="2">
+ステージ名<input id="sname" value="stage"> <button id="save">保存</button> 読み込み<input id="load" type="file" accept=".json">
+<p>左ドラッグで配置、右ドラッグでブロック削除。バーは種類を選んでクリックした位置に移動し、幅と高さを変更できます。</p>
+<canvas id="cv" width="800" height="600"></canvas>
+<script>
+const $=id=>document.getElementById(id), cv=$("cv"), g=cv.getContext("2d");
+const BC={1:"#8d99ae",2:"#f77f00",3:"#2a9d8f",4:"#e63999"};
+const COL={attack:["#ff5a5f","#4cd964","#ffd60a"],defense:["#3da5ff","#c77dff"]};
+const bar=(x,y)=>({x,y,w:100,h:12});
+let blocks={}, bars={attack:[bar(150,560),bar(400,560),bar(650,560)],defense:[bar(250,300),bar(550,300)]};
+const sel=()=>{const v=$("tool").value;return v[0]==="b"?null:bars[v.slice(0,-1)][v.slice(-1)]};
+function draw(){
+  g.clearRect(0,0,800,600);g.strokeStyle="#26344f";
+  for(let x=0;x<=800;x+=40){g.beginPath();g.moveTo(x,0);g.lineTo(x,600);g.stroke()}
+  for(let y=0;y<=600;y+=20){g.beginPath();g.moveTo(0,y);g.lineTo(800,y);g.stroke()}
+  for(const[k,t]of Object.entries(blocks)){const[c,r]=k.split(",");g.fillStyle=BC[t];g.fillRect(c*40+1,r*20+1,38,18)}
+  for(const role in bars)bars[role].forEach((b,i)=>{
+    g.fillStyle=COL[role][i];g.fillRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h);
+    g.fillText((role==="attack"?"攻撃":"防衛")+(i+1),b.x-12,b.y-b.h/2-4)});
+}
+function paint(e){
+  if(!e.buttons)return;
+  const x=e.offsetX,y=e.offsetY,v=$("tool").value,b=sel();
+  if(x<0||y<0||x>=800||y>=600)return;
+  if(b&&e.buttons===1){b.x=Math.round(x/10)*10;b.y=Math.round(y/10)*10}
+  else{const k=Math.floor(x/40)+","+Math.floor(y/20),t=e.buttons===2?0:+v.slice(1);
+    if(t)blocks[k]=t;else delete blocks[k]}
+  draw();
+}
+cv.onpointerdown=cv.onpointermove=paint;cv.oncontextmenu=e=>e.preventDefault();
+$("tool").onchange=()=>{const b=sel();$("w").value=b?b.w:"";$("h").value=b?b.h:""};
+for(const k of["w","h"])$(k).onchange=()=>{const b=sel(),n=+$(k).value;
+  if(b&&n>0){b[k]=Math.max(+$(k).min,Math.min(+$(k).max,n));$(k).value=b[k];draw()}};
+$("save").onclick=()=>{
+  const data={blocks:Object.entries(blocks).map(([k,t])=>[...k.split(",").map(Number),t]),...bars};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)]));
+  a.download=($("sname").value.trim()||"stage")+".json";a.click()};
+$("load").onchange=async e=>{
+  $("sname").value=e.target.files[0].name.replace(/\.json$/,"");
+  const d=JSON.parse(await e.target.files[0].text());
+  blocks=Object.fromEntries(d.blocks.map(([c,r,t])=>[c+","+r,t]));
+  bars={attack:d.attack,defense:d.defense};$("tool").onchange();draw()};
+draw();
+</script></html>
